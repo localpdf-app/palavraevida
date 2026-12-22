@@ -70,6 +70,9 @@
         <button onclick="mudarAba('devos')" id="btn-devos" class="py-2 px-3 flex items-center gap-1.5 hover:text-white">
           <span aria-hidden="true">📝</span> Devocionais
         </button>
+        <button onclick="mudarAba('leitura')" id="btn-leitura" class="py-2 px-3 flex items-center gap-1.5 hover:text-white">
+          <span aria-hidden="true">📚</span> Minha Leitura
+        </button>
         <button onclick="mudarAba('sos')" id="btn-sos" class="py-2 px-3 flex items-center gap-1.5 hover:text-white">
           <span class="text-rose-400" aria-hidden="true">🩹</span> SOS Bíblico
         </button>
@@ -346,6 +349,14 @@
       <section id="aba-devos" class="hidden bg-white dark:bg-slate-800 rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200 dark:border-slate-700 transition-colors">
         <h2 class="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2"><span aria-hidden="true">📝</span> Devocionais</h2>
         <div id="devos-corpo" class="mt-4 space-y-4"></div>
+      </section>
+
+      <!-- ABA MINHA LEITURA -->
+      <section id="aba-leitura" class="hidden bg-white dark:bg-slate-800 rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200 dark:border-slate-700 transition-colors">
+        <h2 class="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2"><span aria-hidden="true">📚</span> Minha Leitura</h2>
+        <div id="leitura-planos" class="mt-5"></div>
+        <h3 class="text-lg font-black text-slate-900 dark:text-white mt-8">⭐ Meus versículos favoritos</h3>
+        <div id="leitura-favs" class="mt-3 space-y-3"></div>
       </section>
 
       <!-- ABA INFORMAÇÕES (Sobre, Contato, Privacidade, Termos) -->
@@ -757,7 +768,7 @@ termos:{t:"Termos de uso",h:AVISO+
     }
 
     function mudarAba(aba) {
-      ['estudio', 'biblia', 'palavra', 'sos', 'mural', 'loja', 'info', 'devos'].forEach(a => {
+      ['estudio', 'biblia', 'palavra', 'sos', 'mural', 'loja', 'info', 'devos', 'leitura'].forEach(a => {
         document.getElementById(`aba-${a}`).classList.add('hidden');
         const bt = document.getElementById(`btn-${a}`); if (bt) bt.classList.remove('tab-active');
       });
@@ -765,6 +776,7 @@ termos:{t:"Termos de uso",h:AVISO+
       { const bt2 = document.getElementById(`btn-${aba}`); if (bt2) bt2.classList.add('tab-active'); }
 
       if (aba === 'devos') mostrarListaDevos();
+      if (aba === 'leitura') renderMinhaLeitura();
 
       if(aba === 'biblia' && !document.getElementById('biblia-conteudo').innerText.trim()) {
         atualizarCapitulosERecarregar();
@@ -808,6 +820,16 @@ const VS = {b:{nome:'Bíblia Livre (BLIVRE, 2018)',z:'H4sIAIuAvWoC/6y9zY4kx5Eu+i
       const ok = typeof DecompressionStream === 'function' && typeof Blob !== 'undefined' && Blob.prototype.stream;
       return (ok ? viaEmbutido().catch(viaArquivo) : viaArquivo()).then(d => (cacheBib[v] = d));
     }
+    const cacheLivro = {};
+    function carregarLivroBiblia(li) {
+      if (cacheBib[versaoBib]) return Promise.resolve(cacheBib[versaoBib][li]);
+      if (cacheLivro[li]) return Promise.resolve(cacheLivro[li]);
+      // arquivo pequeno só do livro pedido (funciona em qualquer celular); se falhar, usa o texto completo
+      return fetch('assets/livros/' + String(li).padStart(2, '0') + '.json')
+        .then(r => { if (!r.ok) throw new Error('livro ' + r.status); return r.json(); })
+        .then(b => (cacheLivro[li] = b))
+        .catch(() => carregarBiblia(versaoBib).then(D => D[li]));
+    }
     function creditoBiblia() {
       const c = document.getElementById('biblia-credito');
       c.textContent = 'Todas as Escrituras em português citadas são da Bíblia Livre (BLIVRE), Copyright © Diego Santos, Mario Sérgio e Marco Teles, http://sites.google.com/site/biblialivre/ – fevereiro de 2018. Licença Creative Commons Atribuição 4.0 Brasil. Reprodução permitida desde que devidamente mencionados fonte e autores.';
@@ -818,8 +840,9 @@ const VS = {b:{nome:'Bíblia Livre (BLIVRE, 2018)',z:'H4sIAIuAvWoC/6y9zY4kx5Eu+i
       const container = document.getElementById('biblia-conteudo');
       container.innerHTML = `<div class="py-12 text-center text-slate-400"><span class="text-2xl mb-2 animate-spin inline-block">⏳</span><p class="text-xs font-sans">Carregando capítulo nas Escrituras...</p></div>`;
       try {
-        const D = await carregarBiblia(versaoBib);
-        const vs = D[ORDEM.indexOf(sel.value)] && D[ORDEM.indexOf(sel.value)].chapters[capitulo - 1];
+        const liIdx = ORDEM.indexOf(sel.value);
+        const liv = await carregarLivroBiblia(liIdx);
+        const vs = liv && liv.chapters[capitulo - 1];
         if (!vs) { container.innerHTML = `<p class="text-red-500 font-sans text-xs">Capítulo não localizado.</p>`; return; }
         const nomeLivro = sel.options[sel.selectedIndex].text;
         container.textContent = '';
@@ -833,11 +856,15 @@ const VS = {b:{nome:'Bíblia Livre (BLIVRE, 2018)',z:'H4sIAIuAvWoC/6y9zY4kx5Eu+i
           const b = document.createElement('button'); b.title = 'Compartilhar versículo'; b.setAttribute('aria-label', 'Compartilhar versículo ' + (i + 1));
           b.className = 'opacity-0 group-hover:opacity-100 focus:opacity-100 text-emerald-600 hover:text-emerald-700 text-sm shrink-0'; b.textContent = '💬';
           b.onclick = () => compartilharVersiculoIndividual(nomeLivro, capitulo, i + 1, t);
-          row.append(p, b); container.appendChild(row);
+          const st = document.createElement('button'); st.type = 'button'; st.className = 'text-lg text-amber-500 shrink-0 leading-none';
+          const marcar = () => { const f = ehFav(liIdx, capitulo, i + 1); st.textContent = f ? '★' : '☆'; st.setAttribute('aria-pressed', f); st.title = f ? 'Remover dos favoritos' : 'Favoritar'; st.setAttribute('aria-label', st.title + ' versículo ' + (i + 1)); };
+          marcar(); st.onclick = () => { alternarFav(liIdx, capitulo, i + 1); marcar(); };
+          row.append(p, st, b); container.appendChild(row);
         });
         creditoBiblia();
       } catch (err) {
-        container.innerHTML = `<p class="text-slate-500 font-sans text-xs">Não foi possível carregar o capítulo agora. Atualize a página ou use um navegador mais recente.</p>`;
+        console.error(err);
+        container.innerHTML = `<p class="text-slate-500 font-sans text-xs">Não foi possível carregar o capítulo agora. Atualize a página ou use um navegador mais recente.</p><p class="text-slate-400 font-sans text-[10px] mt-2 break-all">Detalhe técnico: ${String((err && err.message) || err)}</p>`;
       }
     }
 
@@ -935,6 +962,81 @@ const VS = {b:{nome:'Bíblia Livre (BLIVRE, 2018)',z:'H4sIAIuAvWoC/6y9zY4kx5Eu+i
       document.getElementById('biblia-voltar').classList.add('hidden');
       const box = document.getElementById('biblia-busca-res'); box.classList.remove('hidden'); box.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
+
+    // ---------- MINHA LEITURA: planos e favoritos ----------
+    const PLANOS = [
+      { id: 'salmos7', nome: '7 dias nos Salmos', desc: 'Uma semana de oração e confiança.', itens: [[18, 1], [18, 23], [18, 27], [18, 46], [18, 91], [18, 121], [18, 150]] },
+      { id: 'joao21', nome: 'Evangelho de João em 21 dias', desc: 'Um capítulo por dia para conhecer Jesus.', itens: Array.from({ length: 21 }, (_, i) => [42, i + 1]) },
+      { id: 'proverbios31', nome: 'Provérbios em 31 dias', desc: 'Sabedoria prática para o dia a dia.', itens: Array.from({ length: 31 }, (_, i) => [19, i + 1]) }
+    ];
+    let planoAberto = null;
+    function nomeLivroPorIndice(li) { return document.getElementById('biblia-livro').options[li].text; }
+    function lerProg() { try { return JSON.parse(localStorage.getItem('plano_prog') || '{}'); } catch (e) { return {}; } }
+    function salvarProg(o) { try { localStorage.setItem('plano_prog', JSON.stringify(o)); } catch (e) {} }
+    function lerFavs() { try { return JSON.parse(localStorage.getItem('favoritos') || '[]'); } catch (e) { return []; } }
+    function salvarFavs(a) { try { localStorage.setItem('favoritos', JSON.stringify(a)); } catch (e) {} }
+    function ehFav(li, c, v) { return lerFavs().includes(li + ':' + c + ':' + v); }
+    function alternarFav(li, c, v) {
+      const k = li + ':' + c + ':' + v; let a = lerFavs();
+      a = a.includes(k) ? a.filter(x => x !== k) : [k].concat(a);
+      salvarFavs(a);
+    }
+    function elx(tag, txt, cls) { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e; }
+    function lerNoPlano(li, c) { mudarAba('biblia'); irParaVersiculo(li, c, 1, false); }
+    function renderPlanos() {
+      const box = document.getElementById('leitura-planos'); box.textContent = '';
+      const prog = lerProg();
+      if (!planoAberto) {
+        box.appendChild(elx('h3', 'Planos de leitura', 'text-lg font-black text-slate-900 dark:text-white mb-1'));
+        box.appendChild(elx('p', 'Escolha um plano e marque cada dia lido. O progresso fica salvo neste aparelho.', 'text-xs text-slate-500 dark:text-slate-400 mb-3'));
+        PLANOS.forEach(p => {
+          const feitos = (prog[p.id] || []).filter(Boolean).length;
+          const b = elx('button', null, 'block w-full text-left p-4 mb-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 hover:border-amber-500 transition');
+          b.type = 'button';
+          b.append(elx('span', p.nome, 'block font-black text-base text-slate-900 dark:text-white'), elx('span', p.desc, 'block text-xs text-slate-500 dark:text-slate-400 mt-0.5'),
+            elx('span', feitos ? feitos + ' de ' + p.itens.length + ' dias concluídos' : 'Começar plano', 'block text-xs font-bold text-amber-700 dark:text-amber-400 mt-2'));
+          b.onclick = () => { planoAberto = p.id; renderPlanos(); }; box.appendChild(b);
+        });
+        return;
+      }
+      const p = PLANOS.find(x => x.id === planoAberto), marc = prog[p.id] || [];
+      const voltar = elx('button', '‹ Todos os planos', 'text-xs font-bold text-amber-700 dark:text-amber-400 underline mb-3'); voltar.type = 'button';
+      voltar.onclick = () => { planoAberto = null; renderPlanos(); }; box.appendChild(voltar);
+      box.appendChild(elx('h3', p.nome, 'text-lg font-black text-slate-900 dark:text-white'));
+      const feitos = marc.filter(Boolean).length;
+      box.appendChild(elx('p', feitos + ' de ' + p.itens.length + ' dias concluídos', 'text-xs text-slate-500 dark:text-slate-400 mt-1'));
+      const barra = elx('div', null, 'h-2 rounded bg-slate-200 dark:bg-slate-700 mt-2 mb-4 overflow-hidden'); const fill = elx('div', null, 'h-full bg-amber-500'); fill.style.width = (feitos / p.itens.length * 100) + '%'; barra.appendChild(fill); box.appendChild(barra);
+      if (feitos === p.itens.length) box.appendChild(elx('p', 'Plano concluído! Parabéns pela dedicação. 🙏', 'text-sm font-bold text-emerald-600 mb-3'));
+      p.itens.forEach(([li, c], i) => {
+        const row = elx('div', null, 'flex items-center gap-3 py-2 border-b border-slate-200 dark:border-slate-700');
+        const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!marc[i]; cb.className = 'w-5 h-5 shrink-0'; cb.setAttribute('aria-label', 'Marcar dia ' + (i + 1) + ' como lido');
+        cb.onchange = () => { const pr = lerProg(); pr[p.id] = pr[p.id] || []; pr[p.id][i] = cb.checked; salvarProg(pr); renderPlanos(); };
+        const t = elx('span', 'Dia ' + (i + 1) + ': ' + nomeLivroPorIndice(li) + ' ' + c, 'flex-1 text-sm' + (marc[i] ? ' line-through opacity-60' : ''));
+        const ler = elx('button', 'Ler', 'text-xs font-bold px-3 py-1.5 rounded-lg border border-slate-400'); ler.type = 'button'; ler.onclick = () => lerNoPlano(li, c);
+        row.append(cb, t, ler); box.appendChild(row);
+      });
+      const rein = elx('button', 'Reiniciar plano', 'mt-4 text-xs underline text-slate-500'); rein.type = 'button';
+      rein.onclick = () => { if (confirm('Apagar o progresso deste plano?')) { const pr = lerProg(); delete pr[p.id]; salvarProg(pr); renderPlanos(); } };
+      box.appendChild(rein);
+    }
+    async function renderFavs() {
+      const box = document.getElementById('leitura-favs'); box.textContent = '';
+      const favs = lerFavs();
+      if (!favs.length) { box.appendChild(elx('p', 'Nenhum favorito ainda. Na aba Bíblia, toque na estrela ☆ ao lado de um versículo para guardá-lo aqui.', 'text-xs text-slate-500 dark:text-slate-400')); return; }
+      for (const k of favs) {
+        const [li, c, v] = k.split(':').map(Number);
+        let texto = ''; try { const liv = await carregarLivroBiblia(li); texto = liv.chapters[c - 1][v - 1]; } catch (e) { texto = 'Não foi possível carregar este versículo agora.'; }
+        const nome = nomeLivroPorIndice(li);
+        const d = elx('div', null, 'p-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50');
+        d.appendChild(elx('p', '“' + texto + '”', 'font-serif text-base text-slate-800 dark:text-slate-100'));
+        const m = elx('div', null, 'flex flex-wrap items-center gap-3 mt-2 text-[11px] font-bold');
+        const a = elx('button', nome + ' ' + c + ':' + v, 'underline text-indigo-700 dark:text-amber-400'); a.type = 'button'; a.onclick = () => lerNoPlano(li, c);
+        const s = elx('button', '💬 Compartilhar', 'text-emerald-700'); s.type = 'button'; s.onclick = () => compartilharVersiculoIndividual(nome, c, v, texto);
+        const r = elx('button', 'Remover', 'text-slate-500 underline'); r.type = 'button'; r.onclick = () => { alternarFav(li, c, v); renderFavs(); };
+        m.append(a, s, r); d.appendChild(m); box.appendChild(d);
+      }
+    }
+    function renderMinhaLeitura() { renderPlanos(); renderFavs(); }
 
     function mudarCapitulo(delta) {
       const selectCapitulo = document.getElementById('biblia-capitulo');
@@ -1039,8 +1141,8 @@ const VS = {b:{nome:'Bíblia Livre (BLIVRE, 2018)',z:'H4sIAIuAvWoC/6y9zY4kx5Eu+i
     }
 
     // SOS BÍBLICO EXPANDIDO
-    const SOS_LISTA = [{"k": "ansiedade", "e": "😰", "t": "Ansiedade"}, {"k": "tristeza", "e": "😢", "t": "Tristeza"}, {"k": "financeiro", "e": "💰", "t": "Crise financeira"}, {"k": "direcao", "e": "🧭", "t": "Preciso de direção"}, {"k": "quebrantado", "e": "❤️‍🩹", "t": "Coração quebrantado"}, {"k": "sono", "e": "😴", "t": "Não consigo dormir"}, {"k": "perdao", "e": "🙏", "t": "Perdão"}, {"k": "forca", "e": "💪", "t": "Falta de força"}, {"k": "familia", "e": "🏠", "t": "Problemas familiares"}, {"k": "solidao", "e": "🌧️", "t": "Solidão"}, {"k": "paz", "e": "🕊️", "t": "Preciso de paz"}];
-    const bancoSOS = {"ansiedade": "<div class=\"space-y-3\"><p><b>Filipenses 4:6-7:</b> ‘Não estejais ansiosos por coisa alguma; mas em tudo, por meio de orações e súplicas com ações de gratidão, sejam os vossos pedidos conhecidos por Deus; e a paz de Deus, que excede todo entendimento, guardará os vossos corações e as vossas mentes em Cristo Jesus.’</p><p><b>1 Pedro 5:7:</b> ‘lançando sobre ele toda a vossa ansiedade; porque ele tem cuidado de vós.’</p><p><b>Mateus 6:34:</b> ‘Não andeis, pois, ansiosos pelo dia de amanhã, porque o amanhã cuidará de si mesmo. Basta a cada dia o seu mal.’</p></div>", "tristeza": "<div class=\"space-y-3\"><p><b>Salmos 34:18:</b> ‘O SENHOR está perto daqueles que estão com o coração partido, e sava os aflitos de espírito.’</p><p><b>Mateus 5:4:</b> ‘Benditos são os que choram, porque eles serão consolados.’</p><p><b>Salmos 30:5:</b> ‘Porque sua ira dura por um momento; mas seu favor dura por toda a vida; o choro fica pela noite, mas a alegria vem pela manhã.’</p></div>", "financeiro": "<div class=\"space-y-3\"><p><b>Mateus 6:33:</b> ‘Mas buscai primeiramente o seu Reino e a sua justiça, e todas estas coisas vos serão acrescentadas.’</p><p><b>Filipenses 4:19:</b> ‘E meu Deus suprirá todas a vossas necessidades segundo as suas riquezas em glória em Cristo Jesus.’</p><p><b>Salmos 37:25:</b> ‘Eu já fui jovem, e já envelheci; mas nunca vi o justo desamparado, nem a sua semente a pedir pão.’</p></div>", "direcao": "<div class=\"space-y-3\"><p><b>Provérbios 3:5-6:</b> ‘Confia no SENHOR com todo o teu coração; e não te apoies em teu próprio entendimento. Dá reconhecimento a ele em todas os teus caminhos; e ele endireitará tuas veredas.’</p><p><b>Tiago 1:5:</b> ‘Se algum de vós tem falta de sabedoria, peça a Deus, que concede generosamente a todos sem repreender, e lhe será dada.’</p><p><b>Salmos 32:8:</b> ‘Eu te instruirei, e de ensinarei o caminho que deves seguir; eu te aconselharei, e porei meus olhos em ti.’</p></div>", "quebrantado": "<div class=\"space-y-3\"><p><b>Salmos 147:3:</b> ‘Ele sara aos de coração partido, e os cura de suas dores.’</p><p><b>Salmos 51:17:</b> ‘Os sacrifícios a Deus são um espírito quebrado em arrependimento ; tu não desprezarás um coração quebrado e triste.’</p><p><b>Isaías 61:1:</b> ‘O Espírito do Senhor DEUS está sobre mim; pois o SENHOR me ungiu, para dar boas novas aos mansos; ele me enviou para sarar  aos feridos de coração, para anunciar liberdade aos cativos, e libertação aos prisioneiros.’</p></div>", "sono": "<div class=\"space-y-3\"><p><b>Salmos 4:8:</b> ‘Eu deitarei, e dormirei em paz; porque só tu, SENHOR, me fazes descansar seguro.’</p><p><b>Salmos 127:2:</b> ‘Inutilmente levantais de madrugada e descansais tarde, para comerdes o pão de dores; porque assim ele dá sono a quem ele ama.’</p><p><b>Provérbios 3:24:</b> ‘Quando te deitares, não terás medo; tu deitarás, e teu sono será suave.’</p></div>", "perdao": "<div class=\"space-y-3\"><p><b>1 João 1:9:</b> ‘Se confessarmos nossos pecados, ele é fiel e justo para nos perdoar os pecados e nos purificar de toda injustiça.’</p><p><b>Efésios 4:32:</b> ‘Em vez disso, sede benignos uns com os outros, misericordiosos, perdoando-vos uns aos outros, como também Deus vos perdoou em Cristo.’</p><p><b>Colossenses 3:13:</b> ‘Suportai-vos uns aos outros, e perdoai-vos uns aos outros, se alguém tiver queixa contra outro. Como o Senhor vos perdoou, assim também fazei .’</p></div>", "forca": "<div class=\"space-y-3\"><p><b>Isaías 40:31:</b> ‘Mas os que confiam no SENHOR renovarão as forças, subirão com asas como águias; correrão, e não se cansarão; caminharão, e não se fatigarão.’</p><p><b>Filipenses 4:13:</b> ‘Posso todas as coisas naquele  que me fortalece.’</p><p><b>2 Coríntios 12:9:</b> ‘Mas ele me disse: “Minha graça te basta, porque meu poder se aperfeiçoa na fraqueza”. Por isso, com muito prazer, eu me orgulharei nas minhas fraquezas, para que o poder de Cristo habite em mim.’</p></div>", "familia": "<div class=\"space-y-3\"><p><b>Josué 24:15:</b> ‘E se mal vos parece servir ao SENHOR, escolhei hoje a quem sirvais; se aos deuses a os quais serviram vossos pais, quando estiveram da outra parte do rio, ou aos deuses dos amorreus em cuja terra habitais: que eu e minha casa serviremos ao SENHOR.’</p><p><b>Salmos 127:1:</b> ‘Se o SENHOR não estiver edificando a casa, em vão trabalham nela seus construtores; se o SENHOR não estiver guardando a cidade, em vão o guarda vigia.’</p><p><b>Provérbios 15:1:</b> ‘A resposta suave desvia o furor, mas a palavra pesada faz a ira aumentar.’</p></div>", "solidao": "<div class=\"space-y-3\"><p><b>Deuteronômio 31:6:</b> ‘Esforçai-vos e tende ânimo; não temais, nem tenhais medo deles: que o SENHOR teu Deus é o que vai contigo: não te deixará nem te desamparará.’</p><p><b>Mateus 28:20:</b> ‘ensinando-lhes a guardar todas as coisas que eu vos tenho mandado. E eis que eu estou convosco todos os dias, até o fim dos tempos.’</p><p><b>Salmos 68:6:</b> ‘Deus que faz os solitários viverem em uma família, e liberta os prisioneiros; mas os rebeldes habitam em terra seca.’</p></div>", "paz": "<div class=\"space-y-3\"><p><b>João 14:27:</b> ‘A paz vos deixo, minha paz vos dou; vou dá- la a vós, não como o mundo a dá. Não se perturbe vosso coração, nem se atemorize.’</p><p><b>Isaías 26:3:</b> ‘Tu guardarás em completa paz aquele que tem firme entendimento, pois ele confia em ti.’</p><p><b>Salmos 29:11:</b> ‘O SENHOR dará força a seu povo; o SENHOR abençoará a seu povo com paz.’</p></div>"};
+    const SOS_LISTA = [{"k": "ansiedade", "e": "😰", "t": "Ansiedade"}, {"k": "tristeza", "e": "😢", "t": "Tristeza"}, {"k": "financeiro", "e": "💰", "t": "Crise financeira"}, {"k": "direcao", "e": "🧭", "t": "Preciso de direção"}, {"k": "quebrantado", "e": "❤️‍🩹", "t": "Coração quebrantado"}, {"k": "sono", "e": "😴", "t": "Não consigo dormir"}, {"k": "perdao", "e": "🙏", "t": "Perdão"}, {"k": "forca", "e": "💪", "t": "Falta de força"}, {"k": "familia", "e": "🏠", "t": "Problemas familiares"}, {"k": "solidao", "e": "🌧️", "t": "Solidão"}, {"k": "paz", "e": "🕊️", "t": "Preciso de paz"}, {"k": "medo", "e": "😨", "t": "Medo"}, {"k": "raiva", "e": "😠", "t": "Raiva"}, {"k": "doenca", "e": "🏥", "t": "Doença e saúde"}, {"k": "duvida", "e": "🤔", "t": "Dúvidas na fé"}, {"k": "trabalho", "e": "💼", "t": "Trabalho e desemprego"}, {"k": "gratidao", "e": "🙌", "t": "Gratidão"}];
+    const bancoSOS = {"ansiedade": "<div class=\"space-y-3\"><p><b>Filipenses 4:6-7:</b> ‘Não estejais ansiosos por coisa alguma; mas em tudo, por meio de orações e súplicas com ações de gratidão, sejam os vossos pedidos conhecidos por Deus; e a paz de Deus, que excede todo entendimento, guardará os vossos corações e as vossas mentes em Cristo Jesus.’</p><p><b>1 Pedro 5:7:</b> ‘lançando sobre ele toda a vossa ansiedade; porque ele tem cuidado de vós.’</p><p><b>Mateus 6:34:</b> ‘Não andeis, pois, ansiosos pelo dia de amanhã, porque o amanhã cuidará de si mesmo. Basta a cada dia o seu mal.’</p></div>", "tristeza": "<div class=\"space-y-3\"><p><b>Salmos 34:18:</b> ‘O SENHOR está perto daqueles que estão com o coração partido, e sava os aflitos de espírito.’</p><p><b>Mateus 5:4:</b> ‘Benditos são os que choram, porque eles serão consolados.’</p><p><b>Salmos 30:5:</b> ‘Porque sua ira dura por um momento; mas seu favor dura por toda a vida; o choro fica pela noite, mas a alegria vem pela manhã.’</p></div>", "financeiro": "<div class=\"space-y-3\"><p><b>Mateus 6:33:</b> ‘Mas buscai primeiramente o seu Reino e a sua justiça, e todas estas coisas vos serão acrescentadas.’</p><p><b>Filipenses 4:19:</b> ‘E meu Deus suprirá todas a vossas necessidades segundo as suas riquezas em glória em Cristo Jesus.’</p><p><b>Salmos 37:25:</b> ‘Eu já fui jovem, e já envelheci; mas nunca vi o justo desamparado, nem a sua semente a pedir pão.’</p></div>", "direcao": "<div class=\"space-y-3\"><p><b>Provérbios 3:5-6:</b> ‘Confia no SENHOR com todo o teu coração; e não te apoies em teu próprio entendimento. Dá reconhecimento a ele em todas os teus caminhos; e ele endireitará tuas veredas.’</p><p><b>Tiago 1:5:</b> ‘Se algum de vós tem falta de sabedoria, peça a Deus, que concede generosamente a todos sem repreender, e lhe será dada.’</p><p><b>Salmos 32:8:</b> ‘Eu te instruirei, e de ensinarei o caminho que deves seguir; eu te aconselharei, e porei meus olhos em ti.’</p></div>", "quebrantado": "<div class=\"space-y-3\"><p><b>Salmos 147:3:</b> ‘Ele sara aos de coração partido, e os cura de suas dores.’</p><p><b>Salmos 51:17:</b> ‘Os sacrifícios a Deus são um espírito quebrado em arrependimento; tu não desprezarás um coração quebrado e triste.’</p><p><b>Isaías 61:1:</b> ‘O Espírito do Senhor DEUS está sobre mim; pois o SENHOR me ungiu, para dar boas novas aos mansos; ele me enviou para sarar aos feridos de coração, para anunciar liberdade aos cativos, e libertação aos prisioneiros.’</p></div>", "sono": "<div class=\"space-y-3\"><p><b>Salmos 4:8:</b> ‘Eu deitarei, e dormirei em paz; porque só tu, SENHOR, me fazes descansar seguro.’</p><p><b>Salmos 127:2:</b> ‘Inutilmente levantais de madrugada e descansais tarde, para comerdes o pão de dores; porque assim ele dá sono a quem ele ama.’</p><p><b>Provérbios 3:24:</b> ‘Quando te deitares, não terás medo; tu deitarás, e teu sono será suave.’</p></div>", "perdao": "<div class=\"space-y-3\"><p><b>1 João 1:9:</b> ‘Se confessarmos nossos pecados, ele é fiel e justo para nos perdoar os pecados e nos purificar de toda injustiça.’</p><p><b>Efésios 4:32:</b> ‘Em vez disso, sede benignos uns com os outros, misericordiosos, perdoando-vos uns aos outros, como também Deus vos perdoou em Cristo.’</p><p><b>Colossenses 3:13:</b> ‘Suportai-vos uns aos outros, e perdoai-vos uns aos outros, se alguém tiver queixa contra outro. Como o Senhor vos perdoou, assim também fazei.’</p></div>", "forca": "<div class=\"space-y-3\"><p><b>Isaías 40:31:</b> ‘Mas os que confiam no SENHOR renovarão as forças, subirão com asas como águias; correrão, e não se cansarão; caminharão, e não se fatigarão.’</p><p><b>Filipenses 4:13:</b> ‘Posso todas as coisas naquele que me fortalece.’</p><p><b>2 Coríntios 12:9:</b> ‘Mas ele me disse: “Minha graça te basta, porque meu poder se aperfeiçoa na fraqueza”. Por isso, com muito prazer, eu me orgulharei nas minhas fraquezas, para que o poder de Cristo habite em mim.’</p></div>", "familia": "<div class=\"space-y-3\"><p><b>Josué 24:15:</b> ‘E se mal vos parece servir ao SENHOR, escolhei hoje a quem sirvais; se aos deuses a os quais serviram vossos pais, quando estiveram da outra parte do rio, ou aos deuses dos amorreus em cuja terra habitais: que eu e minha casa serviremos ao SENHOR.’</p><p><b>Salmos 127:1:</b> ‘Se o SENHOR não estiver edificando a casa, em vão trabalham nela seus construtores; se o SENHOR não estiver guardando a cidade, em vão o guarda vigia.’</p><p><b>Provérbios 15:1:</b> ‘A resposta suave desvia o furor, mas a palavra pesada faz a ira aumentar.’</p></div>", "solidao": "<div class=\"space-y-3\"><p><b>Deuteronômio 31:6:</b> ‘Esforçai-vos e tende ânimo; não temais, nem tenhais medo deles: que o SENHOR teu Deus é o que vai contigo: não te deixará nem te desamparará.’</p><p><b>Mateus 28:20:</b> ‘ensinando-lhes a guardar todas as coisas que eu vos tenho mandado. E eis que eu estou convosco todos os dias, até o fim dos tempos.’</p><p><b>Salmos 68:6:</b> ‘Deus que faz os solitários viverem em uma família, e liberta os prisioneiros; mas os rebeldes habitam em terra seca.’</p></div>", "paz": "<div class=\"space-y-3\"><p><b>João 14:27:</b> ‘A paz vos deixo, minha paz vos dou; vou dá- la a vós, não como o mundo a dá. Não se perturbe vosso coração, nem se atemorize.’</p><p><b>Isaías 26:3:</b> ‘Tu guardarás em completa paz aquele que tem firme entendimento, pois ele confia em ti.’</p><p><b>Salmos 29:11:</b> ‘O SENHOR dará força a seu povo; o SENHOR abençoará a seu povo com paz.’</p></div>", "medo": "<div class=\"space-y-3\"><p><b>Salmos 56:3:</b> ‘No dia em que eu tiver medo, eu confiarei em ti.’</p><p><b>Isaías 41:13:</b> ‘Porque eu, o SENHOR teu Deus, te seguro pela tua mão direita, e te digo: Não temas; eu te ajudo.’</p><p><b>Salmos 27:1:</b> ‘O SENHOR é minha luz e minha salvação; a quem temerei? O SENHOR é a força da minha vida; de quem terei medo?’</p></div>", "raiva": "<div class=\"space-y-3\"><p><b>Efésios 4:26:</b> ‘Quando irardes, não pequeis; o sol não se ponha sobre a vossa ira;’</p><p><b>Tiago 1:19:</b> ‘Entendei isso, meus amados irmãos. Mas toda pessoa seja pronta para ouvir, tardia para falar, tardia para se irar;’</p><p><b>Provérbios 14:29:</b> ‘Quem demora para se irar tem muito entendimento, mas aquele de espírito impetuoso exalta a loucura.’</p></div>", "doenca": "<div class=\"space-y-3\"><p><b>Salmos 103:2-3:</b> ‘Louva ao SENHOR, ó minha alma; e não te esqueças de nenhum dos benefícios dele; Que perdoa todas as tuas perversidades, e te sara de todas as tuas enfermidades.’</p><p><b>Salmos 41:3:</b> ‘O SENHOR o sustentará no leito de enfermidade; na doença dele tu mudas toda a sua cama.’</p><p><b>Jeremias 17:14:</b> ‘Sara-me, ó SENHOR, e serei sarado; salva-me, e serei salvo; pois tu és meu louvor.’</p></div>", "duvida": "<div class=\"space-y-3\"><p><b>Marcos 9:24:</b> ‘Logo o pai do menino, clamando, disse: Creio! Ajuda-me na minha incredulidade.’</p><p><b>Hebreus 11:1:</b> ‘Ora, a fé é a certeza das coisas que se esperam, e a prova das coisas que não se veem.’</p><p><b>Mateus 7:7:</b> ‘Pedi, e vos será dado; buscai, e achareis; batei, e vos será aberto;’</p></div>", "trabalho": "<div class=\"space-y-3\"><p><b>Salmos 37:5:</b> ‘Conduz teu caminho ao SENHOR, e confia nele; e ele lhe fará o bem.’</p><p><b>Provérbios 16:3:</b> ‘Confia tuas obras ao SENHOR, e teus pensamentos serão firmados.’</p><p><b>Mateus 6:26:</b> ‘Olhai para as aves do céu, que não semeiam, nem ceifam, nem ajuntam em celeiros; e contudo vosso Pai celestial as alimenta. Não sois vós muito mais importantes que elas?’</p></div>", "gratidao": "<div class=\"space-y-3\"><p><b>Salmos 107:1:</b> ‘Agradecei ao SENHOR, porque ele é bom; porque sua bondade dura para sempre.’</p><p><b>1 Tessalonicenses 5:18:</b> ‘Agradecei em tudo, pois essa é a vontade de Deus em Cristo Jesus para vós mesmos.’</p><p><b>Salmos 118:24:</b> ‘Este é o dia em que o SENHOR agiu; alegremos e enchamos de alegria nele.’</p></div>"};
 
     function montarSOS() {
       const box = document.getElementById('sos-botoes'); box.textContent = '';
